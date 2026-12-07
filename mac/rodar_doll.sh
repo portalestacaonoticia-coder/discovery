@@ -20,12 +20,16 @@ if ! mkdir "$TRAVA" 2>/dev/null; then
 fi
 trap 'rmdir "$TRAVA"' EXIT
 
+# RADAR_MODO dado na chamada vence o do .env: em 07/12/2026 um
+# "RADAR_MODO=ensaio bash mac/rodar_doll.sh" virou publicar (o .env tem
+# RADAR_MODO=publicar) e um post foi ao ar durante o teste.
+MODO_CHAMADA="${RADAR_MODO:-}"
 set -a; [ -f .env ] && . ./.env; set +a
 # Este ambiente e' o MAC: so' roda site que a tela Radar do conteudo.tihee
 # marcou como 'mac' (metas.ambiente; ver radar/config.py:site_ativo).
 export RADAR_AMBIENTE=mac
 PY=.venv/bin/python
-MODO="${RADAR_MODO:-ensaio}"
+MODO="${MODO_CHAMADA:-${RADAR_MODO:-ensaio}}"
 echo "=== $(date '+%d/%m/%Y %H:%M') — rodada do Mac, modo $MODO ==="
 
 # A tela Qwen do conteudo.tihee acompanha a rodada pelo banco (radar/cluster.py):

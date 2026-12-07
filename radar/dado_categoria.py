@@ -207,19 +207,24 @@ def _politica(n: dict, hoje: date) -> dict | None:
                      "data de reuniao do Copom nem decisao futura.")}
 
 
-def _viagem(n: dict, site: dict, hoje: date, recorte: int = 0) -> dict | None:
-    codigo = bcb.moeda_do_dia(hoje, recorte)
+def _viagem(n: dict, site: dict, hoje: date, recorte: int = 0,
+            manchete: str = "") -> dict | None:
+    # 1o do dia: a moeda da manchete, se ela citar uma; senao, o rodizio.
+    codigo = (None if recorte else bcb.moeda_da_manchete(manchete)) \
+        or bcb.moeda_do_dia(hoje, recorte)
     m = bcb.moeda(codigo, hoje)
     if not m:
         return None
+    # "a libra", nao "o libra" (07/12/2026); as outras moedas sao masculinas.
+    o, do, ao = ("a", "da", "à") if codigo == "GBP" else ("o", "do", "ao")
     iof = float((site.get("iof") or {}).get("cartao_credito", 3.5))
     ex = _extras()
     custo = 1000 * m["venda"]
     custo_iof = custo * (1 + iof / 100)
     fatos = [f"moeda do dia: {m['nome']} ({codigo}); PTAX de venda do Banco Central "
              f"no pregao de {m['data']:%d/%m/%Y}: {brl(m['venda'], 4)}",
-             f"no dia o {m['nome']} {_mov(m['var_dia'])} {pct(abs(m['var_dia']))}",
-             f"nos ultimos {m['pregoes']} pregoes (cerca de um mes) o {m['nome']} "
+             f"no dia {o} {m['nome']} {_mov(m['var_dia'])} {pct(abs(m['var_dia']))}",
+             f"nos ultimos {m['pregoes']} pregoes (cerca de um mes) {o} {m['nome']} "
              f"{_mov(m['var_30d'])} {pct(abs(m['var_30d']))} (era {brl(m['venda_30d'], 4)}),"
              f" oscilando entre {brl(m['menor_30d'], 4)} e {brl(m['maior_30d'], 4)} "
              f"NESSE MES (nao e' a minima/maxima do ano)",
@@ -230,20 +235,21 @@ def _viagem(n: dict, site: dict, hoje: date, recorte: int = 0) -> dict | None:
                   custo, custo_iof, custo_iof - custo]
     ex["pct"] += [iof]
     ex["faixa_30d"] = [m["menor_30d"], m["maior_30d"]]
-    ex["variacoes_moeda"][f"o {m['nome']} no dia"] = m["var_dia"]
-    ex["variacoes_moeda"][f"o {m['nome']} em cerca de um mes"] = m["var_30d"]
+    ex["variacoes_moeda"][f"{o} {m['nome']} no dia"] = m["var_dia"]
+    ex["variacoes_moeda"][f"{o} {m['nome']} em cerca de um mes"] = m["var_30d"]
     ex["datas"] += [m["data"]]
     fatos.append(_ptax_contexto(n))
-    return {"tema": f"quanto custa o {m['nome']} para quem vai viajar",
-            "fatos": fatos, "extras": ex, "about": f"Cotação do {m['nome']}",
+    return {"tema": f"quanto custa {o} {m['nome']} para quem vai viajar",
+            "fatos": fatos, "extras": ex, "about": f"Cotação {do} {m['nome']}",
             "foco": (f"O assunto e' o {m['nome'].upper()} para quem vai viajar: a "
                      f"cotacao do dia, a variacao em cerca de um mes e quanto custam "
                      f"1.000 {m['plural']} com IOF. A manchete e' so' o gancho (pode "
-                     f"ser sobre o dolar): ligue-a ao {m['nome']} sem inventar "
+                     f"ser sobre o dolar): ligue-a {ao} {m['nome']} sem inventar "
                      f"relacao de causa. Nao chame a PTAX de 'cotacao turismo'.")}
 
 
-def dado(hub: str, n: dict, site: dict, hoje: date, recorte: int = 0) -> dict | None:
+def dado(hub: str, n: dict, site: dict, hoje: date, recorte: int = 0,
+         manchete: str = "") -> dict | None:
     """recorte = quantos satelites da categoria ja' sairam hoje (0 ou 1): o 2o
     do dia usa outro dado — inflacao em indicadores, 2a moeda em viagem."""
     try:
@@ -252,7 +258,7 @@ def dado(hub: str, n: dict, site: dict, hoje: date, recorte: int = 0) -> dict | 
         if hub == "politica-monetaria":
             return _politica(n, hoje)
         if hub == "viagem":
-            return _viagem(n, site, hoje, recorte)
+            return _viagem(n, site, hoje, recorte, manchete)
     except (KeyError, TypeError, ValueError, ZeroDivisionError):
         return None
     return None
