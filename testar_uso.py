@@ -49,4 +49,30 @@ for trecho in ("saiu do cluster 1x", "runner morreu", "perto do teto", "esperou"
 vazio = uso.resume(pedidos, recargas, datetime(2026, 11, 25, 12), datetime(2026, 11, 25, 13), datetime(2026, 11, 25, 10, 45))
 assert vazio["pedidos"] == 0 and vazio["ocupado_pct"] == 0.0, vazio
 print(uso.texto(r))
+
+# --- Ollama (07/12/2026): so' fim, duracao, status e IP de cada pedido
+def G(hora, status, dur, ip, metodo, rota):
+    return f'[GIN] 2026/12/07 - {hora} | {status} | {dur:>10} | {ip:>15} | {metodo}      "{rota}"\n'
+
+OLL = [
+    "time=2026-12-07T10:00:01.000-03:00 level=INFO source=client.go:549 msg=\"starting mlx runner subprocess\" model=qwen4:latest\n",
+    "time=2026-12-07T10:00:10.500-03:00 level=INFO source=client.go:114 msg=\"mlx runner is ready\" port=1\n",
+    G("10:00:10", 200, "9.5s", "::1", "POST", "/api/generate"),
+    G("10:10:00", 200, "10m0s", "::1", "POST", "/v1/chat/completions"),
+    G("10:15:00", 200, "8m0s", "172.17.0.2", "POST", "/v1/chat/completions"),
+    G("10:20:00", 499, "1m0s", "::1", "POST", "/v1/chat/completions"),
+    G("10:20:01", 200, "287.75µs", "::1", "GET", "/api/ps"),
+    "time=2026-12-07T10:30:00.000-03:00 level=ERROR source=sched.go:1 msg=\"runner terminated unexpectedly\"\n",
+]
+assert abs(uso._duracao_go("1m3.5s") - 63.5) < 1e-9 and abs(uso._duracao_go("296.24ms") - 0.29624) < 1e-9
+op, orec, _ = uso.le_log_ollama(OLL)
+assert len(op) == 4, op  # o GET /api/ps nao conta
+ro = uso.resume(op, orec, datetime(2026, 12, 7, 10), datetime(2026, 12, 7, 11))
+assert ro["apps"]["Mac mini"]["pedidos"] == 3 and ro["apps"]["rede (LibreChat)"]["pedidos"] == 1, ro
+assert ro["apps"]["Mac mini"]["cancelados"] == 1, ro
+assert ro["disputa_s"] == 180 and "Mac mini x rede (LibreChat)" in ro["disputa_pares"], ro
+assert ro["recargas"] == 1 and ro["recarga_max_s"] == 10 and ro["runner_morreu"] == ["10:30"], ro
+assert ro["espera_max_s"] == 0.0, ro  # o Ollama nao diz quanto esperou
+print(uso.texto(ro))
+print("ollama: ok")
 print("\nuso: ok")

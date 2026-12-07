@@ -1,8 +1,15 @@
 """Uso do Qwen: quanto do tempo o modelo esteve ocupado, por quem, e se ha gargalo.
 
-Le o log do proprio exo (~/.exo/exo_log/exo.log), que ja' registra cada pedido:
-quando chegou, quando comecou a gerar, quando terminou e o comeco do texto do
-pedido. Nao pede nada ao modelo e nao fica no caminho de ninguem: se este
+Le o log do Ollama (~/Library/Logs/ollama.log, gravado pelo servico
+com.tihee.ollama desde 07/12/2026) ou, sem ele, o log do exo
+(~/.exo/exo_log/exo.log).
+
+O exo registra cada pedido: quando chegou, quando comecou a gerar, quando
+terminou e o comeco do texto. O Ollama so' registra quando terminou, quanto
+durou, o status e de onde veio (o IP): da' para medir ocupacao, disputa,
+pedidos longos, falhas e recargas, mas nao a espera na fila nem quem dentro
+do Mac pediu. Ai' o "quem" sai do IP: o Mac mini (radar, doll, tm-push) ou a
+rede (LibreChat no Docker, outro micro). Nao pede nada ao modelo e nao fica no caminho de ninguem: se este
 modulo quebrar, o Radar e o tm-push seguem iguais.
 
     python -m radar.uso                  # a ultima hora cheia; avisa se houve uso ou alerta
@@ -37,6 +44,7 @@ APPS = [
     ("tm-push", "pushes foram os que"),
 ]
 PASTA_LOG = Path(os.getenv("EXO_LOG_DIR") or Path.home() / ".exo" / "exo_log")
+LOG_OLLAMA = Path(os.getenv("OLLAMA_LOG") or Path.home() / "Library" / "Logs" / "ollama.log")
 SAIDA = Path(__file__).resolve().parent.parent / "saida" / "uso"
 
 # Limites dos alertas (por hora analisada).
@@ -109,6 +117,59 @@ def le_log(linhas) -> tuple[dict, list[tuple[datetime, float]], datetime | None]
     return pedidos, recargas, primeiro
 
 
+# Ollama: "[GIN] 2026/12/07 - 14:06:51 | 200 |  296.24ms |  ::1 | POST  "/v1/chat/completions""
+_GIN = re.compile(r'^\[GIN\] (\d{4}/\d\d/\d\d - \d\d:\d\d:\d\d) \|\s*(\d+) \|\s*(\S+) \|\s*(\S+) \|\s*(\w+)\s+"([^"]+)"')
+_TIME = re.compile(r"^time=(\S+) level=(\w+)")
+_GERA = ("/v1/chat/completions", "/v1/completions", "/api/chat", "/api/generate")
+_LOCAIS = ("::1", "127.0.0.1")
+
+
+def _duracao_go(s: str) -> float:
+    """Duracao no formato do Go ("8.92s", "296.24ms", "1m3.5s", "172.625µs") em segundos."""
+    total = 0.0
+    for n, u in re.findall(r"([\d.]+)(h|ms|µs|us|ns|m|s)", s):
+        total += float(n) * {"h": 3600, "m": 60, "s": 1, "ms": 1e-3, "µs": 1e-6, "us": 1e-6, "ns": 1e-9}[u]
+    return total
+
+
+def le_log_ollama(linhas) -> tuple[dict, list[tuple[datetime, float]], datetime | None]:
+    """O mesmo que le_log, a partir do log do Ollama. Cada pedido de geracao vira
+    {chegou = fim - duracao, comecou None, fim, cancelado = status >= 400, app};
+    recarga = de "starting mlx/llama runner" ate' "runner is ready"; runner que
+    morre (linha ERROR falando do runner) entra como -2, igual ao exo."""
+    pedidos: dict[str, dict] = {}
+    recargas: list[tuple[datetime, float]] = []
+    primeiro = subindo = None
+    for i, linha in enumerate(linhas):
+        g = _GIN.match(linha)
+        if g:
+            fim = datetime.strptime(g.group(1), "%Y/%m/%d - %H:%M:%S")
+            primeiro = primeiro or fim
+            if g.group(5) != "POST" or g.group(6).split("?")[0] not in _GERA:
+                continue
+            ip = g.group(4)
+            pedidos[f"o{i}"] = {"chegou": fim - timedelta(seconds=_duracao_go(g.group(3))), "comecou": None,
+                                "fim": fim, "cancelado": int(g.group(2)) >= 400, "texto": "",
+                                "app": "Mac mini" if ip in _LOCAIS else "rede (LibreChat)"}
+            continue
+        m = _TIME.match(linha)
+        if not m:
+            continue
+        try:
+            t = datetime.fromisoformat(m.group(1)).replace(tzinfo=None)
+        except ValueError:
+            continue
+        primeiro = primeiro or t
+        if "starting" in linha and "runner" in linha:
+            subindo = t
+        elif "runner is ready" in linha or "llama runner started" in linha:
+            recargas.append((t, (t - subindo).total_seconds() if subindo else 0.0))
+            subindo = None
+        elif m.group(2) == "ERROR" and "runner" in linha:
+            recargas.append((t, -2.0))
+    return pedidos, recargas, primeiro
+
+
 def _uniao(trechos: list[tuple[datetime, datetime]]) -> list[list[datetime]]:
     junto: list[list[datetime]] = []
     for a, b in sorted(trechos):
@@ -129,7 +190,7 @@ def resume(pedidos: dict, recargas, ini: datetime, fim: datetime, agora: datetim
     apps: dict[str, dict] = {}
     todos, por_app, esperas, presos, outros = [], {}, [], [], []
     for p in pedidos.values():
-        nome = quem(p["texto"])
+        nome = p.get("app") or quem(p["texto"])
         comecou, acabou = p["comecou"] or p["chegou"], p["fim"]
         if not acabou and (agora - p["chegou"]).total_seconds() >= PRESO_S and p["chegou"] < fim:
             presos.append({"app": nome, "desde": p["chegou"].strftime("%H:%M")})
@@ -198,13 +259,13 @@ def alertas(r: dict) -> list[str]:
         if d["mais_longo_s"] >= PEDIDO_LONGO_S:
             a.append(f"{nome}: pedido de {_dur(d['mais_longo_s'])} (o prazo e' 10 min)")
         if d["cancelados"] and nome != "teste do exo":
-            a.append(f"{nome}: {d['cancelados']} pedido(s) cancelado(s) por prazo")
+            a.append(f"{nome}: {d['cancelados']} pedido(s) cancelado(s) ou com erro")
     if r["apps"].get("teste do exo", {}).get("cancelados"):
         a.append("o teste do exo estourou o prazo: a rodada do Radar nao rodou")
     if r["quedas_do_outro_mac"]:
         a.append(f"o outro Mac saiu do cluster {len(r['quedas_do_outro_mac'])}x ({', '.join(r['quedas_do_outro_mac'][:6])}): o modelo caiu")
     if r["runner_morreu"]:
-        a.append(f"o runner morreu (segmentation fault) as {', '.join(r['runner_morreu'][:6])}")
+        a.append(f"o runner morreu as {', '.join(r['runner_morreu'][:6])}")
     if r["recargas"] >= RECARGAS:
         a.append(f"modelo recarregado {r['recargas']}x no periodo (a mais lenta: {_dur(r['recarga_max_s'])})")
     for p in r["presos"]:
@@ -226,8 +287,11 @@ def texto(r: dict) -> str:
         linhas.append(f"⚠ {a}")
     for nome, d in r["apps"].items():
         linhas.append(f"• {nome}: {d['parte_pct']}% · {d['pedidos']} pedidos · mais longo {_dur(d['mais_longo_s'])}")
-    linhas.append(f"Espera para comecar: media {r['espera_media_s']} s, maior {r['espera_max_s']} s"
-                  + (f" · disputa {_dur(r['disputa_s'])}" if r["disputa_s"] else " · sem disputa"))
+    disputa = f"disputa {_dur(r['disputa_s'])}" if r["disputa_s"] else "sem disputa"
+    if r["espera_max_s"]:  # o Ollama nao registra a espera: ai' so' a disputa
+        linhas.append(f"Espera para comecar: media {r['espera_media_s']} s, maior {r['espera_max_s']} s · {disputa}")
+    else:
+        linhas.append(disputa[0].upper() + disputa[1:])
     if r["recargas"]:
         linhas.append(f"Modelo recarregado {r['recargas']}x")
     for o in r["outros"]:
@@ -272,7 +336,7 @@ def notifica(mensagem: str) -> None:
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description="Uso do Qwen (le o log do exo)")
+    p = argparse.ArgumentParser(description="Uso do Qwen (le o log do Ollama ou do exo)")
     p.add_argument("--horas", type=int, default=1, help="tamanho da janela, terminando na ultima hora cheia")
     p.add_argument("--sempre", action="store_true", help="avisa mesmo sem uso nem alerta")
     p.add_argument("--seco", action="store_true", help="so' mostra na tela: nao avisa nem grava")
@@ -281,10 +345,14 @@ def main() -> int:
     agora = datetime.now()
     fim = agora.replace(minute=0, second=0, microsecond=0)
     ini = fim - timedelta(hours=args.horas)
-    if not (PASTA_LOG / "exo.log").exists():
-        print(f"nao achei o log do exo em {PASTA_LOG}")
+    if LOG_OLLAMA.exists():
+        with LOG_OLLAMA.open(errors="replace") as f:
+            pedidos, recargas, _ = le_log_ollama(f)
+    elif (PASTA_LOG / "exo.log").exists():
+        pedidos, recargas, _ = le_log(_linhas_do_log(ini))
+    else:
+        print(f"nao achei o log do Ollama ({LOG_OLLAMA}) nem o do exo ({PASTA_LOG})")
         return 1
-    pedidos, recargas, _ = le_log(_linhas_do_log(ini))
     r = resume(pedidos, recargas, ini, fim, agora)
     msg = texto(r)
     print(msg)
