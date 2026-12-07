@@ -1,5 +1,6 @@
 #!/bin/bash
-# Uma rodada do doll no Mac, com o modelo local (exo) e a busca local (SearXNG).
+# Uma rodada do doll no Mac, com o modelo local (Ollama; antes o exo) e a busca
+# local (SearXNG).
 # Quem chama de 30 em 30 min e' o launchd (mac/com.tihee.radar-doll.plist).
 #
 #   RADAR_MODO=ensaio   (padrao) reescreve as 10 ultimas pautas JA' publicadas
@@ -45,19 +46,21 @@ avisa_exo() {
   fi
 }
 
-if ! curl -sf -m 10 "${LLM_LOCAL_URL:-http://localhost:52415/v1}/models" >/dev/null; then
-  echo "exo fora do ar em ${LLM_LOCAL_URL:-http://localhost:52415/v1} — nada rodou"
+if ! curl -sf -m 10 "${LLM_LOCAL_URL:-http://localhost:11434/v1}/models" >/dev/null; then
+  echo "exo fora do ar em ${LLM_LOCAL_URL:-http://localhost:11434/v1} — nada rodou"
   avisa_exo "o exo esta' fora do ar"
   cluster teste falha
   exit 0
 fi
 
+# So' do exo: o Ollama nao tem /state (instancias_exo sai vazio e o bloco nao
+# roda) e carrega o modelo sozinho no primeiro pedido.
 # Aberto sem modelo: depois de reiniciar (02/11/2026) ou de um runner cair
 # (16-17/11/2026) o exo fica de pe' com 0 instancias, e o doll parava ate'
 # alguem carregar o modelo a' mao. Sem instancia, carrega nos 2 Macs e espera
 # ate' 5 min os runners ficarem prontos. Runner travado COM instancia nao e'
 # isso: segue para o teste abaixo, que avisa para reiniciar o EXO.
-EXO_BASE="${LLM_LOCAL_URL:-http://localhost:52415/v1}"
+EXO_BASE="${LLM_LOCAL_URL:-http://localhost:11434/v1}"
 EXO_BASE="${EXO_BASE%/v1}"
 EXO_ESPERA_S="${RADAR_EXO_ESPERA_S:-300}"
 instancias_exo() {
@@ -77,7 +80,7 @@ fi
 if [ "$(instancias_exo)" = "0" ]; then
   echo "exo sem modelo carregado — carregando em $EXO_NOS Mac(s)"
   curl -sf -m 30 -X POST "$EXO_BASE/place_instance" -H 'Content-Type: application/json' \
-    -d "{\"model_id\":\"${LLM_LOCAL_MODELO:-mlx-community/Qwen3.8-27B-8bit}\",$EXO_DIVISAO}" >/dev/null \
+    -d "{\"model_id\":\"${LLM_LOCAL_MODELO:-qwen4}\",$EXO_DIVISAO}" >/dev/null \
     || echo "  o exo recusou o pedido de carga"
   inicio=$SECONDS
   while [ "$(prontos_exo)" -lt "$EXO_NOS" ] && [ $((SECONDS - inicio)) -lt "$EXO_ESPERA_S" ]; do
@@ -90,9 +93,9 @@ fi
 # geracao em "Pending" ate' o prazo de 20 min (um runner parado). Uma frase
 # curta de verdade, com prazo de 2 min; sem resposta, a rodada nao comeca
 # (senao cada satelite cairia no template depois de 20 min de espera).
-TESTE=$(curl -sf -m 120 "${LLM_LOCAL_URL:-http://localhost:52415/v1}/chat/completions" \
+TESTE=$(curl -sf -m 120 "${LLM_LOCAL_URL:-http://localhost:11434/v1}/chat/completions" \
   -H 'Content-Type: application/json' \
-  -d "{\"model\":\"${LLM_LOCAL_MODELO:-mlx-community/Qwen3.8-27B-8bit}\",\"messages\":[{\"role\":\"user\",\"content\":\"Responda so: ok\"}],\"max_tokens\":20,\"enable_thinking\":false,\"stream\":false}" \
+  -d "{\"model\":\"${LLM_LOCAL_MODELO:-qwen4}\",\"messages\":[{\"role\":\"user\",\"content\":\"Responda so: ok\"}],\"max_tokens\":20,\"reasoning_effort\":\"none\",\"stream\":false}" \
   | "$PY" -c "import json,sys; print(json.load(sys.stdin)['choices'][0]['message']['content'].strip()[:20])" 2>/dev/null)
 if [ -z "$TESTE" ]; then
   echo "exo de pe' mas nao gera texto (travado?) — nada rodou; reinicie o EXO nos dois Macs"
