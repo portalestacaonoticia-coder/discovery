@@ -1,6 +1,6 @@
 #!/bin/bash
 # Liga (ou religa) o relatorio de uso do Qwen: toda hora cheia ele le o log do
-# exo, resume a hora anterior e avisa no celular (radar/uso.py).
+# Ollama (ou do exo), resume a hora anterior e avisa no celular (radar/uso.py).
 #
 #   bash mac/ligar_uso.sh              # liga
 #   bash mac/ligar_uso.sh desligar     # desliga

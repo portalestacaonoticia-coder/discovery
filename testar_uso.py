@@ -74,5 +74,16 @@ assert ro["disputa_s"] == 180 and "Mac mini x rede (LibreChat)" in ro["disputa_p
 assert ro["recargas"] == 1 and ro["recarga_max_s"] == 10 and ro["runner_morreu"] == ["10:30"], ro
 assert ro["espera_max_s"] == 0.0, ro  # o Ollama nao diz quanto esperou
 print(uso.texto(ro))
+# giro do log: passou do limite, vira .1 e o atual zera; a leitura junta os dois
+import tempfile
+from pathlib import Path
+with tempfile.TemporaryDirectory() as pasta:
+    uso.LOG_OLLAMA = Path(pasta) / "ollama.log"
+    uso.LOG_OLLAMA.write_text("".join(OLL))
+    assert not uso.gira_log_ollama(limite=10**9)
+    assert uso.gira_log_ollama(limite=10)
+    assert uso.LOG_OLLAMA.stat().st_size == 0 and (Path(pasta) / "ollama.log.1").exists()
+    uso.LOG_OLLAMA.write_text(G("10:40:00", 200, "5s", "::1", "POST", "/v1/chat/completions"))
+    assert len(uso.le_log_ollama(uso._linhas_ollama())[0]) == 5
 print("ollama: ok")
 print("\nuso: ok")

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Uso do Qwen: toda hora cheia le o log do exo, resume a hora anterior e
-     avisa no celular se houve uso ou alerta (radar/uso.py). So' LE o log;
-     nunca fala com o modelo. __PASTA__ e __LOG__ sao trocados pelo
+<!-- Uso do Qwen: toda hora cheia le o log do Ollama (ou do exo), resume a
+     hora anterior e avisa se houve uso ou alerta (radar/uso.py). So' LE o
+     log, e o gira quando passa de 20 MB; nunca fala com o modelo. __PASTA__ e __LOG__ sao trocados pelo
      mac/ligar_uso.sh. -->
 <plist version="1.0">
 <dict>

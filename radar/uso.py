@@ -45,6 +45,7 @@ APPS = [
 ]
 PASTA_LOG = Path(os.getenv("EXO_LOG_DIR") or Path.home() / ".exo" / "exo_log")
 LOG_OLLAMA = Path(os.getenv("OLLAMA_LOG") or Path.home() / "Library" / "Logs" / "ollama.log")
+LOG_OLLAMA_MAX = 20 * 1024 * 1024  # passou disso, vira ollama.log.1 e o atual zera
 SAIDA = Path(__file__).resolve().parent.parent / "saida" / "uso"
 
 # Limites dos alertas (por hora analisada).
@@ -318,6 +319,30 @@ def _linhas_do_log(desde: datetime):
         yield from f
 
 
+def _linhas_ollama():
+    """O ollama.log.1 (o pedaco girado por ultimo) e o ollama.log atual."""
+    for arq in (LOG_OLLAMA.with_name(LOG_OLLAMA.name + ".1"), LOG_OLLAMA):
+        if arq.exists():
+            with arq.open(errors="replace") as f:
+                yield from f
+
+
+def gira_log_ollama(limite: int = LOG_OLLAMA_MAX) -> bool:
+    """O launchd nao gira o log do servico do Ollama. Passou do limite, copia
+    para ollama.log.1 (por cima do anterior) e zera o atual: o Ollama escreve
+    em modo de acrescentar, entao segue no comeco do arquivo zerado."""
+    try:
+        if LOG_OLLAMA.stat().st_size <= limite:
+            return False
+        shutil.copyfile(LOG_OLLAMA, LOG_OLLAMA.with_name(LOG_OLLAMA.name + ".1"))
+        with LOG_OLLAMA.open("r+") as f:
+            f.truncate(0)
+        return True
+    except OSError as erro:
+        print(f"[uso] nao girei o log do Ollama: {erro}")
+        return False
+
+
 def notifica(mensagem: str) -> None:
     import requests
     from .alerta import avisa
@@ -346,8 +371,8 @@ def main() -> int:
     fim = agora.replace(minute=0, second=0, microsecond=0)
     ini = fim - timedelta(hours=args.horas)
     if LOG_OLLAMA.exists():
-        with LOG_OLLAMA.open(errors="replace") as f:
-            pedidos, recargas, _ = le_log_ollama(f)
+        pedidos, recargas, _ = le_log_ollama(_linhas_ollama())
+        gira_log_ollama()
     elif (PASTA_LOG / "exo.log").exists():
         pedidos, recargas, _ = le_log(_linhas_do_log(ini))
     else:
