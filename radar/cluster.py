@@ -38,7 +38,7 @@ from .config import carrega_sites, env, site_ativo
 
 NO = "mac-mini"
 ROTULO_RODADA = "com.tihee.radar-doll"
-MODELO_PADRAO = "mlx-community/Qwen3.8-27B-8bit"
+MODELO_PADRAO = "qwen4"
 PRAZO_EXO = 10
 
 
@@ -47,7 +47,60 @@ def _agora() -> str:
 
 
 def _base_exo() -> str:
-    return (env("LLM_LOCAL_URL") or "http://localhost:52415/v1").rstrip("/").removesuffix("/v1")
+    return (env("LLM_LOCAL_URL") or "http://localhost:11434/v1").rstrip("/").removesuffix("/v1")
+
+
+# Ollama (07/12/2026): o Qwen4 saiu do exo e roda no Ollama, num Mac so'. O
+# resumo tem os MESMOS campos do exo (a tela Qwen nao muda); "tipo" diz qual.
+def _ram_do_mac() -> tuple[float | None, float | None]:
+    """(RAM total, RAM livre) deste Mac em GB, por sysctl e vm_stat."""
+    try:
+        total = int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True,
+                                   text=True, timeout=5).stdout.strip())
+        vm = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=5).stdout
+        pagina = int((vm.split("page size of ")[1]).split()[0])
+        livres = 0
+        for chave in ("Pages free", "Pages inactive", "Pages speculative"):
+            linha = next(l for l in vm.splitlines() if l.startswith(chave))
+            livres += int(linha.split(":")[1].strip().rstrip("."))
+        return round(total / 1024 ** 3, 1), round(livres * pagina / 1024 ** 3, 1)
+    except Exception:
+        return None, None
+
+
+def resume_ollama(ps: dict | None, ram=_ram_do_mac) -> dict:
+    """O /api/ps do Ollama no formato do resumo do exo."""
+    if not isinstance(ps, dict):
+        return {"tipo": "ollama", "exo_no_ar": False, "instancias": 0,
+                "runners_prontos": 0, "runners": {}, "nos": [], "modelo": None}
+    modelos = ps.get("models") or []
+    total, livre = ram()
+    no = {"nome": NO, "chip": None, "ram_total_gb": total, "ram_livre_gb": livre,
+          "gpu": None, "temp": None, "visto_em": _agora()}
+    if modelos:
+        no["modelo_gb"] = round(int(modelos[0].get("size_vram") or 0) / 1024 ** 3, 1)
+    return {"tipo": "ollama", "exo_no_ar": True, "instancias": len(modelos),
+            "runners_prontos": len(modelos),
+            "runners": {"RunnerReady": len(modelos)} if modelos else {},
+            "nos": [no], "modelo": (modelos[0].get("name") if modelos else None)}
+
+
+def le_ollama() -> dict | None:
+    """O /api/ps, ou None se quem responde nao e' o Ollama."""
+    try:
+        r = requests.get(f"{_base_exo()}/api/ps", timeout=PRAZO_EXO)
+        r.raise_for_status()
+        dados = r.json()
+        return dados if isinstance(dados, dict) and "models" in dados else None
+    except Exception:
+        return None
+
+
+def le_estado() -> dict:
+    """O resumo do modelo local, seja Ollama (porta 11434) ou exo."""
+    if ":52415" not in _base_exo():
+        return resume_ollama(le_ollama())
+    return resume_estado(le_exo())
 
 
 def _gb(v) -> float | None:
@@ -108,6 +161,13 @@ def nos_do_modelo() -> int:
 
 def aviso_do_estado(resumo: dict, nos: int | None = None) -> str | None:
     """A frase que a tela mostra em destaque quando algo pede atencao."""
+    if resumo.get("tipo") == "ollama":
+        if not resumo["exo_no_ar"]:
+            return "O Ollama nao responde no Mac mini. Abra o Ollama (ollama serve)."
+        if resumo["instancias"] == 0:
+            return ("O Ollama esta' de pe' sem o modelo carregado. Ele carrega sozinho "
+                    "no proximo pedido, ou use 'Recarregar modelo'.")
+        return None
     nos = nos or nos_do_modelo()
     if not resumo["exo_no_ar"]:
         return "O exo nao responde no Mac mini. Abra o EXO" + (" nos dois Macs." if nos > 1 else ".")
@@ -127,6 +187,17 @@ def executa(comando: str, resumo: dict) -> tuple[bool, str]:
         if r.returncode:
             return False, (r.stderr or r.stdout or "launchctl falhou").strip()[:300]
         return True, "rodada disparada (se ja' havia uma em curso, ela segue)"
+    if comando == "recarregar_modelo" and resumo.get("tipo") == "ollama":
+        if not resumo["exo_no_ar"]:
+            return False, "o Ollama nao responde; abra o Ollama antes"
+        if resumo["instancias"] > 0:
+            return True, "ja' ha' modelo carregado; nada a fazer"
+        # Pedido sem prompt so' carrega; keep_alive -1 deixa na memoria.
+        r = requests.post(f"{_base_exo()}/api/generate", timeout=180, json={
+            "model": env("LLM_LOCAL_MODELO") or MODELO_PADRAO, "keep_alive": -1})
+        if not r.ok:
+            return False, f"o Ollama recusou a carga (HTTP {r.status_code})"
+        return True, "modelo carregado no Ollama"
     if comando == "recarregar_modelo":
         if not resumo["exo_no_ar"]:
             return False, "o exo nao responde; abra o EXO antes"
@@ -144,7 +215,7 @@ def executa(comando: str, resumo: dict) -> tuple[bool, str]:
 
 
 def agente(banco: Banco) -> None:
-    resumo = resume_estado(le_exo())
+    resumo = le_estado()
     banco.grava_cluster_estado(NO, {**resumo, "aviso": aviso_do_estado(resumo),
                                     "atualizado_em": _agora()})
     for c in banco.cluster_comandos_pendentes():

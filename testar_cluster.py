@@ -62,3 +62,13 @@ assert executa("apagar_tudo", r) == (False, "comando desconhecido: apagar_tudo")
 assert executa("recarregar_modelo", r)[0] is True and "nada a fazer" in executa("recarregar_modelo", r)[1]
 assert executa("recarregar_modelo", fora_ := resume_estado(None))[0] is False
 print("ok: cluster — resumo do exo, avisos, blogs da rodada e comandos")
+
+# Ollama (07/12/2026): mesmo resumo, campo tipo, avisos proprios.
+from radar.cluster import resume_ollama
+ram = lambda: (48.0, 20.0)
+ol = resume_ollama({"models": [{"name": "qwen4:latest", "size_vram": 26 * 1024 ** 3}]}, ram=ram)
+assert ol["tipo"] == "ollama" and ol["modelo"] == "qwen4:latest" and ol["runners_prontos"] == 1
+assert ol["nos"][0]["modelo_gb"] == 26.0 and aviso_do_estado(ol) is None
+assert "nao responde" in aviso_do_estado(resume_ollama(None, ram=ram))
+assert "sem o modelo" in aviso_do_estado(resume_ollama({"models": []}, ram=ram))
+print("ollama: ok")
