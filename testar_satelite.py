@@ -52,3 +52,13 @@ assert s.falha_da_pauta("reprovado 2x: titulo quase igual")
 assert s.falha_da_pauta("dado da categoria viagem indisponivel")
 assert not s.falha_da_pauta("o exo devolveu resposta vazia (2x)")
 print("satelite (reprovada nao segura a fila): ok")
+
+# A moeda da manchete vence o rodizio da viagem (07/12/2026).
+from radar.indicadores_bcb import moeda_da_manchete as moeda_m
+assert moeda_m("Libra esterlina sobe após recuo do dólar") == "GBP"
+assert moeda_m("A libra esterlina valorizou-se em relação ao euro") == "GBP"
+assert moeda_m("Dólar atinge máxima de 19 meses e euro cai") == "EUR"
+assert moeda_m("Cotação Dólar Canadense") == "CAD"
+assert moeda_m("Europeus compram mais") is None
+assert moeda_m("Galípolo relata à PF suspeita de vazamento") is None
+print("viagem (moeda da manchete): ok")

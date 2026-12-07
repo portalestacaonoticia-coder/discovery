@@ -178,6 +178,28 @@ def moeda(codigo: str, hoje: date | None = None) -> dict | None:
             "menor_30d": min(janela), "maior_30d": max(janela), "pregoes": len(janela)}
 
 
+# A moeda que a MANCHETE cita vence o rodizio (07/12/2026: em dia de franco
+# suico, cinco pautas sobre a libra e o euro sairam falando do franco).
+_NA_MANCHETE = {
+    "EUR": r"\beuros?\b",
+    "GBP": r"\blibras?\b|\bGBP\b",
+    "CAD": r"d[oó]lar(es)? canadense|\bCAD\b",
+    "CHF": r"franco(s)? su[ií][cç]o|\bCHF\b",
+    "AUD": r"d[oó]lar(es)? australiano|\bAUD\b",
+}
+
+
+def moeda_da_manchete(texto: str | None) -> str | None:
+    """A moeda de viagem citada primeiro na manchete, ou None."""
+    import re
+    achadas = []
+    for codigo, padrao in _NA_MANCHETE.items():
+        m = re.search(padrao, texto or "", flags=re.I)
+        if m:
+            achadas.append((m.start(), codigo))
+    return min(achadas)[1] if achadas else None
+
+
 def moeda_do_dia(hoje: date | None = None, ordem: int = 0) -> str:
     """Rodizio: a moeda de viagem do dia (ordem 0) e, para o 2o satelite de
     viagem do dia (ordem 1), a proxima moeda DIFERENTE do rodizio."""

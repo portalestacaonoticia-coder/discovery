@@ -245,7 +245,8 @@ def _monta_llm(pauta: dict, serie: list[dict], url_ancora: str | None,
     # sobre ELE, e a PTAX do dolar vira so' contexto. Sem a fonte, cai na PTAX.
     # recorte = quantos satelites desta categoria ja' sairam hoje (o fluxo de
     # satelites/ensaio informa em pauta["_recorte"]): o 2o do dia usa outro dado
-    dc = (dado_da_categoria(hub, n, site, hoje, int(pauta.get("_recorte") or 0))
+    dc = (dado_da_categoria(hub, n, site, hoje, int(pauta.get("_recorte") or 0),
+                            manchete)
           if hub != "cotacao" else None)
     if hub != "cotacao" and not dc:
         # Sem o dado da categoria NAO recai na PTAX do dolar: em 24/10/2026 o

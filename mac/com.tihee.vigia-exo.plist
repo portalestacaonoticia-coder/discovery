@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Vigia do exo: de minuto em minuto le o log e o /state do exo e, se o Qwen
+     parou de gerar, reinicia o EXO deste Mac (radar/vigia.py). Nunca pede
+     texto ao modelo. __PY__, __PASTA__, __LOG__ e __CARREGA__ sao trocados
+     pelo mac/ligar_vigia.sh. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.tihee.vigia-exo</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__PY__</string>
+    <string>__PASTA__/radar/vigia.py</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__PASTA__</string>
+  <key>StartInterval</key>
+  <integer>60</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>__LOG__</string>
+  <key>StandardErrorPath</key>
+  <string>__LOG__</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>PYTHONUNBUFFERED</key>
+    <string>1</string>
+    <key>VIGIA_CARREGA</key>
+    <string>__CARREGA__</string>
+  </dict>
+</dict>
+</plist>

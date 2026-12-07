@@ -81,6 +81,8 @@ def main():
     confere("chama /chat/completions", url == "http://exo.teste/v1/chat/completions")
     confere("folga para o raciocinio", corpo["max_tokens"] == 100 + llm.FOLGA_RACIOCINIO)
     confere("ignora o modelo da OpenAI", corpo["model"] == llm.MODELO_LOCAL_PADRAO)
+    confere("pensamento desligado (Ollama)", corpo.get("reasoning_effort") == "none"
+            and "enable_thinking" not in corpo)
     confere("prazo longo", prazo == llm.TIMEOUT_LOCAL_S)
 
     fila_exo.append(resposta_exo('pensei</think>Claro! ```json\n{"relevante": true}\n``` pronto'))

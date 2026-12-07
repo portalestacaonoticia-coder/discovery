@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Uso do Qwen: toda hora cheia le o log do Ollama (ou do exo), resume a
+     hora anterior e avisa se houve uso ou alerta (radar/uso.py). So' LE o
+     log, e o gira quando passa de 20 MB; nunca fala com o modelo. __PASTA__ e __LOG__ sao trocados pelo
+     mac/ligar_uso.sh. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.tihee.uso-qwen</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__PASTA__/.venv/bin/python</string>
+    <string>-m</string>
+    <string>radar.uso</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__PASTA__</string>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Minute</key>
+    <integer>1</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>__LOG__</string>
+  <key>StandardErrorPath</key>
+  <string>__LOG__</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>PYTHONUNBUFFERED</key>
+    <string>1</string>
+  </dict>
+</dict>
+</plist>

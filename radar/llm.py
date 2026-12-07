@@ -57,9 +57,10 @@ MAX_BUSCAS_PADRAO = 3
 # `filters.allowed_domains` aceita no maximo 20 dominios por pedido.
 MAX_DOMINIOS = 20
 
-# Modo local. O exo nao cobra por chamada; o preco e' o TEMPO (14,7 tok/s
-# no Qwen3.8-27B em dois Macs, 16/10/2026), por isso o prazo e' longo.
-MODELO_LOCAL_PADRAO = "mlx-community/Qwen3.8-27B-8bit"
+# Modo local. O modelo local nao cobra por chamada; o preco e' o TEMPO (14,7
+# tok/s no Qwen3.8-27B do exo em dois Macs, 16/10/2026), por isso o prazo e'
+# longo. Desde 07/12/2026 e' o Qwen4-35B-A3B no Ollama (:11434), num Mac so'.
+MODELO_LOCAL_PADRAO = "qwen4"
 TIMEOUT_LOCAL_S = 1200
 # O Qwen pensa antes de responder, e o pensamento conta no max_tokens. Sem
 # folga, a classificacao (300 tokens) seria cortada no meio do raciocinio.
@@ -326,9 +327,11 @@ def _gera_local_1x(prompt: str, sistema: str | None, max_tokens: int,
              "temperature": 0.6, "stream": False}
     # Ensaio de 19/10/2026: com o pensamento ligado o Qwen as vezes nao para
     # de raciocinar e estoura o max_tokens (14 min e TEMPLATE). Desligado por
-    # padrao; LLM_LOCAL_RACIOCINIO=1 religa.
+    # padrao; LLM_LOCAL_RACIOCINIO=1 religa. No Ollama (07/12/2026) quem
+    # desliga e' reasoning_effort="none": enable_thinking (do exo) e think
+    # sao ignorados no /v1/chat/completions e o Qwen4 segue pensando.
     if (env("LLM_LOCAL_RACIOCINIO") or "") != "1":
-        corpo["enable_thinking"] = False
+        corpo["reasoning_effort"] = "none"
     try:
         r = requests.post(f"{base}/chat/completions", json=corpo,
                           timeout=int(env("LLM_LOCAL_TIMEOUT") or TIMEOUT_LOCAL_S))
