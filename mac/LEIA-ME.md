@@ -84,3 +84,45 @@ responde dentro da rede do Mac, a ponte é o banco do radar:
   WordPress no `.env`. "Pautas por rodada" e a pausa valem na rodada seguinte.
 - Blog novo no cluster: bloco no `config/sites.yaml`, senha do WP no `.env`
   e cadastro na tela.
+
+## Uso do Qwen no celular (desde 25/11/2026)
+
+`radar/uso.py` lê o log do próprio exo e, a cada hora cheia, resume a hora
+anterior: % do tempo em que o modelo esteve ocupado, quanto de cada uso (Radar,
+tm-push, teste), espera para começar, tempo com dois usos juntos, pedidos
+perto do prazo ou cancelados e quantas vezes o modelo foi recarregado. Só
+avisa quando houve uso ou alerta. Ele só lê o log: nunca fala com o modelo.
+
+1. No `.env`: `NTFY_URL=https://ntfy.sh/<um-nome-difícil-de-adivinhar>` e
+   assinar esse mesmo tópico no app ntfy do celular. (Sem `NTFY_URL`, usa o
+   `DISCORD_WEBHOOK`.)
+2. `bash mac/ligar_uso.sh teste` — manda agora o resumo das últimas 24 h.
+3. `bash mac/ligar_uso.sh` — liga o relatório de hora em hora.
+
+Uso novo no cluster: acrescentar a marca dele em `APPS` (`radar/uso.py`);
+até lá ele aparece como "outro". O histórico fica em `saida/uso/uso-qwen.jsonl`.
+
+## Vigia do exo: reinício automático (desde 27/11/2026)
+
+`radar/vigia.py` confere de minuto em minuto se o Qwen está gerando e, se
+parou, **reinicia o EXO daquele Mac** e avisa (NTFY_URL ou DISCORD_WEBHOOK).
+Nunca pede texto ao modelo: lê o log do exo e o `/state`. Nasceu de duas
+paradas: 25/11 (o exo aceitava pedidos e ninguém executava) e 26/11 (17 h com
+o runner preso em "connecting" depois de uma troca de master).
+
+Ligar nos **dois** Macs, porque cada um reinicia só o próprio EXO:
+
+- Mac mini: `bash mac/ligar_vigia.sh mini` (reinicia e, se o exo ficar de pé
+  sem modelo, pede a carga).
+- MacBook: copiar `radar/vigia.py`, `mac/ligar_vigia.sh` e
+  `mac/com.tihee.vigia-exo.plist` (ou o repositório) para uma pasta fora de
+  Documentos/Mesa e rodar `bash mac/ligar_vigia.sh macbook`. Não precisa de
+  `.venv` nem de `.env`.
+
+`bash mac/ligar_vigia.sh teste` mostra o que ele faria agora, sem mexer.
+Log: `tail -f ~/Library/Logs/vigia-exo.log`. Para mexer no EXO à mão sem o
+vigia reabrir: `bash mac/ligar_vigia.sh desligar`.
+
+Freios: 1 reinício a cada 20 min e 6 por dia; passou disso, só avisa. Pedido
+do tm-push que estoura os 10 min não conta como parada. As regras e os
+limites estão no topo de `radar/vigia.py`; `python testar_vigia.py` testa.

@@ -62,6 +62,11 @@ radar/
 │   │                         o estado do exo em cluster_estado, executa os
 │   │                         cluster_comandos e diz quais blogs a rodada roda
 │   │                         (cluster_apps: prioridade, pautas por rodada, pausa)
+│   ├── uso.py              ← uso do Qwen: le o log do exo (~/.exo/exo_log) e diz % de tempo
+│   │                         ocupado, por quem (APPS), espera, disputa e recargas; de hora em
+│   │                         hora avisa no celular (NTFY_URL ou DISCORD_WEBHOOK). So' le o log.
+│   ├── vigia.py            ← vigia do exo: de minuto em minuto ve se o Qwen parou de gerar
+│   │                         (log do exo + /state) e reinicia o EXO do Mac; mac/ligar_vigia.sh
 │   ├── ensaio_local.py     ← reescreve pautas ja' publicadas com o modelo local
 │   │                         e poe ao lado do que esta' no ar (saida/ensaio/).
 │   ├── gerador_satelite.py ← artigo-satelite: escrito pelo gpt-5.6-luna quando ha chave
@@ -95,6 +100,8 @@ radar/
 ├── testar_conferente.py    ← teste offline do conferente do satelite (erros reais do ensaio de 19/10)
 ├── testar_planejadas.py   ← teste offline das pautas planejadas (carga + fatos na pesquisa)
 ├── testar_cluster.py      ← teste offline do agente do cluster
+├── testar_uso.py          ← teste offline do uso do Qwen (log do exo simulado)
+├── testar_vigia.py        ← teste offline do vigia do exo (log simulado)
 ├── testar_llm_local.py     ← teste offline do modo local (exo + SearXNG simulados)
 ├── mac/                    ← kit dos Macs: instalar.sh, rodar_doll.sh (a rodada de
 │                             todos os blogs do cluster), ligar_agente.sh (agente

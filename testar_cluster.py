@@ -22,15 +22,19 @@ assert r["modelo"] == "mlx-community/Qwen3.8-27B-8bit"
 assert [n["nome"] for n in r["nos"]] == ["Mac mini", "MacBook Pro"]
 assert r["nos"][0]["ram_livre_gb"] == 12.0 and r["nos"][0]["ram_total_gb"] == 48.0
 assert r["nos"][1]["ram_livre_gb"] is None            # no sem leitura de memoria nao quebra
-assert aviso_do_estado(r) is None
+assert aviso_do_estado(r, 2) is None
 
 fora = resume_estado(None)
-assert not fora["exo_no_ar"] and "nao responde" in aviso_do_estado(fora)
-assert "So' um Mac" in aviso_do_estado(resume_estado({**ESTADO, "nodeIdentities": {"n1": {}}}))
-assert "sem modelo" in aviso_do_estado(resume_estado({**ESTADO, "instances": {}}))
-assert "runners" in aviso_do_estado(resume_estado({**ESTADO, "runners": {"a": {"RunnerLoading": {}}}}))
+assert not fora["exo_no_ar"] and "nao responde" in aviso_do_estado(fora, 2)
+um_mac = resume_estado({**ESTADO, "nodeIdentities": {"n1": {}}})
+assert "So' um Mac" in aviso_do_estado(um_mac, 2)
+assert "sem modelo" in aviso_do_estado(resume_estado({**ESTADO, "instances": {}}), 2)
+assert "runners" in aviso_do_estado(resume_estado({**ESTADO, "runners": {"a": {"RunnerLoading": {}}}}), 2)
+# LLM_LOCAL_NOS=1: o mini sozinho, com 1 runner pronto, nao e' problema
+assert aviso_do_estado({**um_mac, "runners_prontos": 1, "runners": {"RunnerReady": 1}}, 1) is None
+assert "sem modelo" in aviso_do_estado({**um_mac, "instancias": 0}, 1)
 # gerando: runner ocupado nao e' problema
-assert aviso_do_estado(resume_estado({**ESTADO, "runners": {"a": {"RunnerRunning": {}}, "b": {"RunnerRunning": {}}}})) is None
+assert aviso_do_estado(resume_estado({**ESTADO, "runners": {"a": {"RunnerRunning": {}}, "b": {"RunnerRunning": {}}}}), 2) is None
 
 SITES = {"doll": {"wordpress": {"usuario_env": "WP_DOLL_USUARIO", "senha_env": "WP_DOLL_SENHA"}},
          "7d": {"wordpress": {"usuario_env": "WP_7D_USUARIO", "senha_env": "WP_7D_SENHA"}},

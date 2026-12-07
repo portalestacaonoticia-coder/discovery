@@ -100,15 +100,22 @@ def le_exo() -> dict | None:
         return None
 
 
-def aviso_do_estado(resumo: dict) -> str | None:
+def nos_do_modelo() -> int:
+    """Em quantos Macs o modelo roda. LLM_LOCAL_NOS=1 (03/12/2026): so' no Mac
+    mini, sem depender do MacBook; sem a variavel, 2 (dividido por RDMA)."""
+    return 1 if env("LLM_LOCAL_NOS") == "1" else 2
+
+
+def aviso_do_estado(resumo: dict, nos: int | None = None) -> str | None:
     """A frase que a tela mostra em destaque quando algo pede atencao."""
+    nos = nos or nos_do_modelo()
     if not resumo["exo_no_ar"]:
-        return "O exo nao responde no Mac mini. Abra o EXO nos dois Macs."
-    if len(resumo["nos"]) < 2:
+        return "O exo nao responde no Mac mini. Abra o EXO" + (" nos dois Macs." if nos > 1 else ".")
+    if len(resumo["nos"]) < nos:
         return "So' um Mac esta' no cluster. Confira se o MacBook esta' ligado e com o EXO aberto."
     if resumo["instancias"] == 0:
         return "O exo esta' de pe' sem modelo carregado. Use 'Recarregar modelo'."
-    if resumo["runners_prontos"] < 2 and not resumo["runners"].get("RunnerRunning"):
+    if resumo["runners_prontos"] < nos and not resumo["runners"].get("RunnerRunning"):
         return "O modelo esta' carregado, mas os runners nao estao prontos."
     return None
 
@@ -122,12 +129,14 @@ def executa(comando: str, resumo: dict) -> tuple[bool, str]:
         return True, "rodada disparada (se ja' havia uma em curso, ela segue)"
     if comando == "recarregar_modelo":
         if not resumo["exo_no_ar"]:
-            return False, "o exo nao responde; abra o EXO nos dois Macs antes"
+            return False, "o exo nao responde; abra o EXO antes"
         if resumo["instancias"] > 0:
             return True, "ja' ha' modelo carregado; nada a fazer"
+        um = nos_do_modelo() == 1
         r = requests.post(f"{_base_exo()}/place_instance", timeout=30, json={
             "model_id": env("LLM_LOCAL_MODELO") or MODELO_PADRAO,
-            "sharding": "Tensor", "instance_meta": "MlxJaccl", "min_nodes": 2})
+            "sharding": "Pipeline" if um else "Tensor",
+            "instance_meta": "MlxRing" if um else "MlxJaccl", "min_nodes": 1 if um else 2})
         if not r.ok:
             return False, f"o exo recusou a carga (HTTP {r.status_code})"
         return True, "carga pedida; os runners levam alguns minutos para ficar prontos"

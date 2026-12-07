@@ -67,13 +67,20 @@ prontos_exo() {
   n=$(curl -sf -m 10 "$EXO_BASE/state" | "$PY" -c "import json,sys; print(sum('RunnerReady' in r for r in (json.load(sys.stdin).get('runners') or {}).values()))" 2>/dev/null)
   echo "${n:-0}"
 }
+# LLM_LOCAL_NOS=1 (03/12/2026): o modelo roda so' neste Mac (Pipeline + MlxRing),
+# sem depender do MacBook. Sem a variavel, 2: dividido por RDMA, como antes.
+if [ "${LLM_LOCAL_NOS:-2}" = "1" ]; then
+  EXO_NOS=1; EXO_DIVISAO='"sharding":"Pipeline","instance_meta":"MlxRing","min_nodes":1'
+else
+  EXO_NOS=2; EXO_DIVISAO='"sharding":"Tensor","instance_meta":"MlxJaccl","min_nodes":2'
+fi
 if [ "$(instancias_exo)" = "0" ]; then
-  echo "exo sem modelo carregado — carregando nos 2 Macs"
+  echo "exo sem modelo carregado — carregando em $EXO_NOS Mac(s)"
   curl -sf -m 30 -X POST "$EXO_BASE/place_instance" -H 'Content-Type: application/json' \
-    -d "{\"model_id\":\"${LLM_LOCAL_MODELO:-mlx-community/Qwen3.8-27B-8bit}\",\"sharding\":\"Tensor\",\"instance_meta\":\"MlxJaccl\",\"min_nodes\":2}" >/dev/null \
+    -d "{\"model_id\":\"${LLM_LOCAL_MODELO:-mlx-community/Qwen3.8-27B-8bit}\",$EXO_DIVISAO}" >/dev/null \
     || echo "  o exo recusou o pedido de carga"
   inicio=$SECONDS
-  while [ "$(prontos_exo)" -lt 2 ] && [ $((SECONDS - inicio)) -lt "$EXO_ESPERA_S" ]; do
+  while [ "$(prontos_exo)" -lt "$EXO_NOS" ] && [ $((SECONDS - inicio)) -lt "$EXO_ESPERA_S" ]; do
     sleep 10
   done
   echo "  $(prontos_exo) runner(s) pronto(s) apos $((SECONDS - inicio)) s"
